@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servo Delta B3 Configurator</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* Custom styles if needed */
+        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800">
+
+    <header class="bg-gradient-to-r from-blue-700 to-cyan-600 text-white p-6 shadow-lg">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center">
+            <div class="flex items-center gap-3 mb-4 md:mb-0">
+                <i data-lucide="settings" class="w-8 h-8 text-cyan-200"></i>
+                <div>
+                    <h1 class="text-2xl font-bold tracking-wide">Servo Delta B3 Configurator</h1>
+                    <p class="text-blue-100 text-sm">Interactive BOM Dashboard</p>
+                </div>
+            </div>
+            <div class="bg-white/10 px-4 py-2 rounded-full backdrop-blur-sm border border-white/20">
+                <span id="result-count" class="text-sm font-medium">Loading...</span>
+            </div>
+        </div>
+    </header>
+
+    <div class="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-sm px-4 py-4">
+        <div class="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            
+            <div class="relative group">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <i data-lucide="zap" class="w-3 h-3"></i> Power (Watt)
+                </label>
+                <select id="filter-watt" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 transition-colors hover:bg-white">
+                    <option value="All">All</option>
+                    <option value="100W">100W</option>
+                    <option value="200W">200W</option>
+                    <option value="400W">400W</option>
+                    <option value="750W">750W</option>
+                    <option value="1kW">1kW</option>
+                    <option value="1.5kW">1.5kW</option>
+                    <option value="2kW">2kW</option>
+                    <option value="3kW">3kW</option>
+                </select>
+            </div>
+
+            <div class="relative">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <i data-lucide="activity" class="w-3 h-3"></i> Encoder Type
+                </label>
+                <select id="filter-enc" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 transition-colors hover:bg-white disabled:bg-slate-200 disabled:text-slate-400">
+                    <option value="All">All Types</option>
+                    <option value="Incremental">Incremental</option>
+                    <option value="Absolute" class="abs-option">Absolute</option>
+                </select>
+                <div id="no-abs-warning" class="hidden absolute top-0 right-0 text-[10px] text-red-500 font-bold bg-red-50 px-1 rounded">No Abs > 1kW</div>
+            </div>
+
+            <div class="relative">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <i data-lucide="radio" class="w-3 h-3"></i> Interface
+                </label>
+                <select id="filter-interface" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 transition-colors hover:bg-white">
+                    <option value="All">All Interfaces</option>
+                    <option value="Pulse/Analog">Pulse/Analog</option>
+                    <option value="EtherCAT">EtherCAT</option>
+                </select>
+            </div>
+
+            <div class="relative">
+                <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <i data-lucide="lock" class="w-3 h-3"></i> Brake Option
+                </label>
+                <select id="filter-brake" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2.5 transition-colors hover:bg-white">
+                    <option value="All">All Options</option>
+                    <option value="W/Brake">With Brake</option>
+                    <option value="W/O Brake">Without Brake</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto p-4 md:p-6">
+        <div id="dashboard-container" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-2 gap-6">
+            </div>
+
+        <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 text-slate-400">
+            <i data-lucide="package" class="w-16 h-16 mb-4 opacity-20"></i>
+            <p class="text-xl font-medium">No servo sets match your filter.</p>
+            <button onclick="resetFilters()" class="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-2">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset Filters
+            </button>
+        </div>
+    </main>
+
+    <script>
+        // --- DATA GENERATION (Logic copied from React) ---
+        const generateData = () => {
+            const watts = [
+                { label: "100W", val: 100, drivePrefix: "ASD-B3-0121", powerCableNoBrake: "ACS3-CAPW3103", powerCableBrake: "ACS3-CAPW4103", encCableInc: "ACS3-CAEN1003", encCableAbs: "ACS3-CAEA1003", battery: true },
+                { label: "200W", val: 200, drivePrefix: "ASD-B3-0221", powerCableNoBrake: "ACS3-CAPW3103", powerCableBrake: "ACS3-CAPW4103", encCableInc: "ACS3-CAEN1003", encCableAbs: "ACS3-CAEA1003", battery: true },
+                { label: "400W", val: 400, drivePrefix: "ASD-B3-0421", powerCableNoBrake: "ACS3-CAPW3103", powerCableBrake: "ACS3-CAPW4103", encCableInc: "ACS3-CAEN1003", encCableAbs: "ACS3-CAEA1003", battery: true },
+                { label: "750W", val: 750, drivePrefix: "ASD-B3-0721", powerCableNoBrake: "ACS3-CAPW3103", powerCableBrake: "ACS3-CAPW4103", encCableInc: "ACS3-CAEN1003", encCableAbs: "ACS3-CAEA1003", battery: true },
+                { label: "1kW", val: 1000, drivePrefix: "ASD-B3-1021", powerCableNoBrake: "ACS3-CAPW3203", powerCableBrake: "ACS3-CAPW4203", encCableInc: "ACS3-CAEN2703", encCableAbs: "ACS3-CAEA2703", battery: true },
+                { label: "1.5kW", val: 1500, drivePrefix: "ASD-B3-1521", powerCableNoBrake: "ACS3-CAPW3203", powerCableBrake: "ACS3-CAPW4203", encCableInc: "ACS3-CAEN2703", encCableAbs: "ACS3-CAEA2703", battery: true },
+                { label: "2kW", val: 2000, drivePrefix: "ASD-B3-2023", powerCableNoBrake: "ACS3-CAPW3203", powerCableBrake: "ACS3-CAPW4203", encCableInc: "ACS3-CAEN2703", encCableAbs: "ACS3-CAEA2703", battery: true },
+                { label: "3kW", val: 3000, drivePrefix: "ASD-B3-3023", powerCableNoBrake: "ACS3-CAPW3403", powerCableBrake: "ACS3-CAPW4403", encCableInc: "ACS3-CAEN2703", encCableAbs: "ACS3-CAEA2703", battery: true },
+            ];
+
+            const products = [];
+            let idCounter = 1;
+
+            const getMotorModel = (watt, isAbs, isBrake) => {
+                const brakeSuffix = isBrake ? "SS1" : "RS1";
+                if (watt === 100) return `ECM-B3L-${isAbs ? 'CA' : 'C2'}0401${brakeSuffix}`;
+                if (watt === 200) return `ECM-B3M-${isAbs ? 'CA' : 'C2'}0602${brakeSuffix}`;
+                if (watt === 400) return `ECM-B3M-${isAbs ? 'CA' : 'C2'}0604${brakeSuffix}`;
+                if (watt === 750) return `ECM-B3M-${isAbs ? 'CA' : 'C2'}0807${brakeSuffix}`;
+                if (watt === 1000) return `ECM-B3M-${isAbs ? 'EA' : 'E2'}1310${brakeSuffix}`;
+                if (watt === 1500) return `ECM-B3M-E21315${brakeSuffix}`;
+                if (watt === 2000) return `ECM-B3M-E21320${brakeSuffix}`;
+                if (watt === 3000) return `ECM-B3M-F21830${brakeSuffix}`;
+                return "UNKNOWN-MODEL";
+            };
+
+            watts.forEach(w => {
+                const encoders = w.val >= 1500 ? ["Incremental"] : ["Incremental", "Absolute"];
+                
+                encoders.forEach(enc => {
+                    ["Pulse/Analog", "EtherCAT"].forEach(iface => {
+                        ["W/O Brake", "W/Brake"].forEach(brake => {
+                            
+                            const isBrake = brake === "W/Brake";
+                            const isEtherCAT = iface === "EtherCAT";
+                            const isAbs = enc === "Absolute";
+
+                            const setName = `Servo Set B3 ${w.label} ${enc} ${brake} ${isEtherCAT ? '/ EtherCAT' : ''}`;
+                            const parts = [];
+
+                            // 1. Motor
+                            const motorModel = getMotorModel(w.val, isAbs, isBrake);
+                            parts.push({
+                                code: motorModel, 
+                                desc: `SERVO MOTOR ${w.label}, ${isAbs ? '24-bit-Absolute' : '24-bit-Incremental'}, ${w.val >= 1000 ? '2000RPM' : '3000RPM'} ${isBrake ? '+ Brake' : ''}`
+                            });
+
+                            // 2. Drive
+                            const driveSuffix = isEtherCAT ? "-E" : "-L";
+                            parts.push({
+                                code: `${w.drivePrefix}${driveSuffix}`,
+                                desc: `SERVO DRIVE ASDA-B3 ${w.label}, ${iface}`
+                            });
+
+                            // 3. Power Cable
+                            const pwrCable = isBrake ? w.powerCableBrake : w.powerCableNoBrake;
+                            parts.push({
+                                code: pwrCable,
+                                desc: `Power Cable for ${w.label}, 3m ${isBrake ? '(W/Brake)' : ''}`
+                            });
+
+                            // 4. Encoder Cable
+                            let encCableModel = isAbs ? w.encCableAbs : w.encCableInc;
+                            let encDesc = isAbs ? 
+                                (w.val <= 750 ? "Absolute Encoder Cable, 3m (W/O battery)" : "Absolute Encoder Cable 1-3kw, 3m") : 
+                                "Incremental Encoder Cable, 3m";
+                            
+                            parts.push({
+                                code: encCableModel,
+                                desc: encDesc
+                            });
+
+                            // 5. Battery Box
+                            if (isAbs && w.battery) {
+                                parts.push({ code: "ASD-MDBT0100", desc: "Absolute Battery Box" });
+                                parts.push({ code: "Lithium battery", desc: "Lithium battery for ASD-MDBT0100" });
+                            }
+
+                            products.push({
+                                id: idCounter++,
+                                watt: w.label,
+                                wattVal: w.val,
+                                encoder: enc,
+                                interface: iface,
+                                brake: brake,
+                                setName: setName,
+                                parts: parts
+                            });
+
+                        });
+                    });
+                });
+            });
+
+            return products;
+        };
+
+        const rawData = generateData();
+
+        // --- STATE MANAGEMENT ---
+        let filters = {
+            watt: 'All',
+            enc: 'All',
+            interface: 'All',
+            brake: 'All'
+        };
+
+        // --- RENDER LOGIC ---
+        function renderDashboard() {
+            // Filter Data
+            const filteredData = rawData.filter(item => {
+                const matchWatt = filters.watt === 'All' || item.watt === filters.watt;
+                const matchEnc = filters.enc === 'All' || item.encoder === filters.enc;
+                const matchInterface = filters.interface === 'All' || item.interface === filters.interface;
+                const matchBrake = filters.brake === 'All' || item.brake === filters.brake;
+                return matchWatt && matchEnc && matchInterface && matchBrake;
+            });
+
+            // Update Count
+            document.getElementById('result-count').textContent = `Found ${filteredData.length} Sets`;
+
+            // UI Elements
+            const container = document.getElementById('dashboard-container');
+            const emptyState = document.getElementById('empty-state');
+            const absOption = document.querySelector('.abs-option');
+            const noAbsWarning = document.getElementById('no-abs-warning');
+
+            // Handle Empty State
+            if (filteredData.length === 0) {
+                container.innerHTML = '';
+                container.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+            } else {
+                container.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+                
+                // Build HTML
+                container.innerHTML = filteredData.map(set => {
+                    // Logic for badges colors
+                    const wattColorClass = set.wattVal <= 400 ? 'bg-green-100 text-green-700' : 
+                                           set.wattVal <= 1000 ? 'bg-blue-100 text-blue-700' : 
+                                           'bg-orange-100 text-orange-700';
+                    
+                    const encBadgeClass = set.encoder === 'Absolute' ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-gray-100 text-gray-600 border-gray-200';
+                    const interfaceBadgeClass = set.interface === 'EtherCAT' ? 'bg-pink-50 text-pink-700 border-pink-200' : 'bg-cyan-50 text-cyan-700 border-cyan-200';
+                    const brakeBadgeClass = set.brake === 'W/Brake' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                    const brakeIcon = set.brake === 'W/Brake' ? 'lock' : 'unlock';
+
+                    return `
+                    <div class="bg-white rounded-xl shadow-md border border-slate-100 overflow-hidden hover:shadow-lg transition-shadow duration-300 flex flex-col">
+                        <div class="bg-slate-50 p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div class="flex items-center justify-center w-12 h-12 rounded-lg font-bold text-lg shadow-sm ${wattColorClass}">
+                                    ${set.watt.replace('W','').replace('kW','k')}
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-slate-800 text-sm md:text-base">${set.setName}</h3>
+                                    <div class="flex flex-wrap gap-2 mt-1">
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-medium border ${encBadgeClass}">${set.encoder}</span>
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-medium border ${interfaceBadgeClass}">${set.interface}</span>
+                                        <span class="text-[10px] px-2 py-0.5 rounded-full font-medium border flex items-center gap-1 ${brakeBadgeClass}">
+                                            <i data-lucide="${brakeIcon}" class="w-3 h-3"></i> ${set.brake}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-0 flex-grow">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-slate-50 text-slate-500 uppercase text-xs font-semibold">
+                                    <tr>
+                                        <th class="px-4 py-3 w-1/3">Part Model</th>
+                                        <th class="px-4 py-3">Description</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${set.parts.map((part, idx) => `
+                                    <tr class="hover:bg-slate-50 transition-colors group">
+                                        <td class="px-4 py-3 font-mono text-blue-600 font-medium whitespace-nowrap align-middle">
+                                            <div class="flex items-center gap-2">
+                                                <span>${part.code}</span>
+                                                <button onclick="copyToClipboard('${part.code}', this)" class="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition-all opacity-0 group-hover:opacity-100 focus:opacity-100" title="คัดลอก">
+                                                    <i data-lucide="copy" class="w-3.5 h-3.5 copy-icon"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                        <td class="px-4 py-3 text-slate-600 align-middle">${part.desc}</td>
+                                    </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    `;
+                }).join('');
+            }
+
+            // Constraints Handling (Visuals)
+            const highWatts = ['1.5kW', '2kW', '3kW'];
+            if (highWatts.includes(filters.watt)) {
+                absOption.style.display = 'none'; // Hide absolute option
+                noAbsWarning.classList.remove('hidden');
+            } else {
+                absOption.style.display = 'block';
+                noAbsWarning.classList.add('hidden');
+            }
+
+            // Re-initialize Icons
+            lucide.createIcons();
+        }
+
+        // --- EVENT LISTENERS ---
+        
+        // 1. Filter Changes
+        document.getElementById('filter-watt').addEventListener('change', (e) => {
+            filters.watt = e.target.value;
+            // Constraint Check
+            if (['1.5kW', '2kW', '3kW'].includes(filters.watt) && filters.enc === 'Absolute') {
+                filters.enc = 'Incremental';
+                document.getElementById('filter-enc').value = 'Incremental';
+            }
+            renderDashboard();
+        });
+
+        document.getElementById('filter-enc').addEventListener('change', (e) => filters.enc = e.target.value || renderDashboard());
+        document.getElementById('filter-interface').addEventListener('change', (e) => filters.interface = e.target.value || renderDashboard());
+        document.getElementById('filter-brake').addEventListener('change', (e) => filters.brake = e.target.value || renderDashboard());
+        
+        // Use a wrapper because assignation returns value, not calling render
+        ['filter-enc', 'filter-interface', 'filter-brake'].forEach(id => {
+            document.getElementById(id).addEventListener('change', (e) => {
+                if(id === 'filter-enc') filters.enc = e.target.value;
+                if(id === 'filter-interface') filters.interface = e.target.value;
+                if(id === 'filter-brake') filters.brake = e.target.value;
+                renderDashboard();
+            });
+        });
+
+
+        // 2. Reset Function
+        window.resetFilters = () => {
+            filters = { watt: 'All', enc: 'All', interface: 'All', brake: 'All' };
+            document.getElementById('filter-watt').value = 'All';
+            document.getElementById('filter-enc').value = 'All';
+            document.getElementById('filter-interface').value = 'All';
+            document.getElementById('filter-brake').value = 'All';
+            renderDashboard();
+        };
+
+        // 3. Copy Function
+        window.copyToClipboard = (text, btnElement) => {
+            // Using the textarea hack from the React code for consistency
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                
+                // Visual Feedback
+                const icon = btnElement.querySelector('.copy-icon');
+                if(icon) {
+                    // Manually replace icon to checkmark
+                    icon.setAttribute('data-lucide', 'check');
+                    icon.classList.add('text-green-500');
+                    lucide.createIcons();
+                    
+                    setTimeout(() => {
+                        icon.setAttribute('data-lucide', 'copy');
+                        icon.classList.remove('text-green-500');
+                        lucide.createIcons();
+                    }, 2000);
+                }
+
+            } catch (err) {
+                console.error('Failed to copy', err);
+            }
+            document.body.removeChild(textArea);
+        };
+
+        // --- INIT ---
+        renderDashboard();
+
+    </script>
+</body>
+</html>
